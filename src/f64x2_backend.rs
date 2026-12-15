@@ -1692,7 +1692,25 @@ impl f64x2 {
         let y = (xa * TWO_OVER_PI).round_ties_even();
         let q = y.round_int();
 
+        #[cfg(any(
+            all(target_feature = "sse2", target_feature = "fma"),
+            all(target_feature = "neon", target_arch = "aarch64")
+        ))]
         let x = y.mul_neg_add(DP3, y.mul_neg_add(DP2, y.mul_neg_add(DP1, xa)));
+
+        #[cfg(not(any(
+            all(target_feature = "sse2", target_feature = "fma"),
+            all(target_feature = "neon", target_arch = "aarch64")
+        )))]
+        let x = {
+            // Split `y` into 26-bit high and 27-bit low parts so products with
+            // DP1 (25-bit significand) and DP2 (24-bit significand) are exact without FMA.
+            let y_hi = y & cast::<_, f64x2>(i64x2::from(0xFFFF_FFFF_F800_0000_u64 as i64));
+            let y_lo = y - y_hi;
+            let x = (xa - y_hi * DP1) - y_lo * DP1;
+            let x = (x - y_hi * DP2) - y_lo * DP2;
+            x - y * DP3
+        };
 
         let x2 = x * x;
         let mut s = polynomial_5!(x2, P0sin, P1sin, P2sin, P3sin, P4sin, P5sin);
@@ -1702,7 +1720,9 @@ impl f64x2 {
 
         let swap = !((q & i64x2::from(1)).simd_eq(i64x2::from(0)));
 
-        let mut overflow: f64x2 = cast(q.simd_gt(i64x2::from(0x80000000000000)));
+        // Above 2^51, rounding in `xa * TWO_OVER_PI` lets |x| cross pi/2 where
+        // the sin/cos polynomials can exceed [-1, 1] even with FMA.
+        let mut overflow: f64x2 = cast(q.simd_gt(i64x2::from(0x8000000000000)));
         overflow &= xa.is_finite();
         s = overflow.select(f64x2::from(0.0), s);
         c = overflow.select(f64x2::from(1.0), c);

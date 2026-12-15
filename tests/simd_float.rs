@@ -1412,6 +1412,92 @@ fn test_sin_cos() {
 }
 
 #[test]
+fn test_sin_cos_large_codomain() {
+    for_simd_types!(|T: Float, N| {
+        let large_angles: [T; 16] = if size_of::<T>() == 4 {
+            [
+                31_077_140.0 as T,
+                -31_077_140.0 as T,
+                52_654_504.0 as T,
+                -52_654_504.0 as T,
+                52_707_176.0 as T,
+                -52_707_176.0 as T,
+                1e5 as T,
+                -1e5 as T,
+                1e6 as T,
+                -1e6 as T,
+                1e7 as T,
+                -1e7 as T,
+                1e20 as T,
+                -1e20 as T,
+                T::MAX,
+                T::MIN,
+            ]
+        } else {
+            [
+                1e10 as T,
+                -1e10 as T,
+                1e12 as T,
+                -1e12 as T,
+                1e15 as T,
+                -1e15 as T,
+                3.5e15 as T,
+                -3.5e15 as T,
+                4_806_561_247_124_478.0_f64 as T,
+                -4_806_561_247_124_478.0_f64 as T,
+                2.829_695_100_810_586e16_f64 as T,
+                -2.829_695_100_810_586e16_f64 as T,
+                5.659_390_201_621_368e16_f64 as T,
+                -5.659_390_201_621_368e16_f64 as T,
+                T::MAX,
+                T::MIN,
+            ]
+        };
+
+        for angles in simd_chunks!(large_angles) {
+            let (s, c) = Simd::from_array(angles).sin_cos();
+            for ((angle, s_val), c_val) in angles.into_iter().zip(s.to_array()).zip(c.to_array()) {
+                assert!(
+                    s_val.is_finite() && s_val.abs() <= 1.0,
+                    "sin({angle}) = {s_val} out of [-1, 1]",
+                );
+                assert!(
+                    c_val.is_finite() && c_val.abs() <= 1.0,
+                    "cos({angle}) = {c_val} out of [-1, 1]",
+                );
+            }
+        }
+
+        // Verify non-finite inputs still yield NaN.
+        let non_finite: [T; 16] = [
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            -T::NAN,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            -T::NAN,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            -T::NAN,
+            T::INFINITY,
+            T::NEG_INFINITY,
+            T::NAN,
+            -T::NAN,
+        ];
+        for angles in simd_chunks!(non_finite) {
+            let (s, c) = Simd::from_array(angles).sin_cos();
+            for ((angle, s_val), c_val) in angles.into_iter().zip(s.to_array()).zip(c.to_array()) {
+                assert!(s_val.is_nan(), "sin({angle}) should be NaN");
+                assert!(c_val.is_nan(), "cos({angle}) should be NaN");
+            }
+        }
+    });
+}
+
+#[test]
 fn test_sin() {
     for_simd_types!(|T: Float, N| {
         for x in -2500..=2500 {

@@ -1,5 +1,15 @@
 # `wide` Changelog
 
+## Unreleased
+
+### Fixed
+
+* [#416](https://github.com/Lokathor/wide/issues/416): Keep `sin_cos` (and
+  `sin`/`cos`) within `[-1, 1]` on large finite inputs for `f32x*` and `f64x*`
+  (exact bit-split Cody-Waite reduction on non-FMA builds, and tighten the `f64`
+  overflow fallback threshold from `2^55` to `2^51` quadrants on both FMA and
+  non-FMA builds)
+
 ## 1.8.0
 
 * [#374](https://github.com/Lokathor/wide/pull/374): Bump the

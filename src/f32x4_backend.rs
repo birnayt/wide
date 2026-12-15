@@ -1737,7 +1737,25 @@ impl f32x4 {
         let y = (xa * TWO_OVER_PI).round_ties_even();
         let q: i32x4 = y.round_int();
 
+        #[cfg(any(
+            all(target_feature = "sse2", target_feature = "fma"),
+            all(target_feature = "neon", target_arch = "aarch64")
+        ))]
         let x = y.mul_neg_add(DP3F, y.mul_neg_add(DP2F, y.mul_neg_add(DP1F, xa)));
+
+        #[cfg(not(any(
+            all(target_feature = "sse2", target_feature = "fma"),
+            all(target_feature = "neon", target_arch = "aarch64")
+        )))]
+        let x = {
+            // Split `y` into two 12-bit halves so products with DP1F (8-bit
+            // significand) and DP2F (11-bit significand) are exact without FMA.
+            let y_hi = y & cast::<_, f32x4>(i32x4::from(0xFFFF_F000_u32 as i32));
+            let y_lo = y - y_hi;
+            let x = (xa - y_hi * DP1F) - y_lo * DP1F;
+            let x = (x - y_hi * DP2F) - y_lo * DP2F;
+            x - y * DP3F
+        };
 
         let x2 = x * x;
         let mut s = polynomial_2!(x2, P0sinf, P1sinf, P2sinf) * (x * x2) + x;
